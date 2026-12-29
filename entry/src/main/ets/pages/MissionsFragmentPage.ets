@@ -798,21 +798,21 @@ export struct MissionsFragmentPage {
     const stream: hash.HashStream = hash.createHash(algorithm);
     let file: fileIo.File;
     try {
-      file = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
+      file = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
     } catch (err) {
       // StoredFile.existsAsFile()'s case: the save picker's grant refuses READ_ONLY but opens in
       // the mode the transfer used. READ_WRITE without CREATE/TRUNC leaves the file untouched.
-      file = fileIo.openSync(uri, fileIo.OpenMode.READ_WRITE);
+      file = await fileIo.open(uri, fileIo.OpenMode.READ_WRITE);
     }
     try {
       const buffer: ArrayBuffer = new ArrayBuffer(HASH_CHUNK_SIZE);
-      let read: number = fileIo.readSync(file.fd, buffer);
+      let read: number = await fileIo.read(file.fd, buffer);
       while (read > 0) {
         stream.update(read === HASH_CHUNK_SIZE ? buffer : buffer.slice(0, read));
-        read = fileIo.readSync(file.fd, buffer);
+        read = await fileIo.read(file.fd, buffer);
       }
     } finally {
-      fileIo.closeSync(file);
+      await fileIo.close(file);
     }
     // HashStream.digest() is UPPERCASE hex; the source copies okio's ByteString.hex(), lowercase.
     return stream.digest().toLowerCase();
@@ -820,8 +820,8 @@ export struct MissionsFragmentPage {
 
   /**
    * R.id.md5 / R.id.sha1: the source posts a HASH_NOTIFICATION_ID progress notification, computes
-   * the digest off the UI thread, copies it to the clipboard and cancels the notification. The
-   * off-thread half is a continuous task here, so a long hash survives the app being backgrounded.
+   * the digest off the UI thread, copies it to the clipboard and cancels the notification. Here,
+   * async reads yield between chunks and a continuous task keeps the job alive in the background.
    */
   private async checksum(mission: Mission, algorithm: string): Promise<void> {
     const file: StoredFile | null = mission.storage;
